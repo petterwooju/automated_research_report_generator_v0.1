@@ -145,14 +145,26 @@ class AddEntryInput(BaseModel):
 
     entry_id: str = Field(..., description="唯一 entry ID。")
     entry_type: str = Field(default="judgment", description="entry 类型；允许值仅有 fact / data / judgment。")
-    topic: str = Field(default="", description="entry 所属主题；留空时仅在 owner_crew 可唯一映射时自动推断。")
+    topic: str = Field(
+        default="",
+        description=(
+            "entry 所属主题。"
+            " 必须填写规范英文 token，允许值："
+            " history / industry / business / peer_info / financial / operating_metrics / risk"
+            " / peers / intrinsic_value / valuation / investment_thesis。"
+            " 留空时仅在 owner_crew 可唯一映射时自动推断；禁止填写中文包名或缩写。"
+        ),
+    )
     owner_crew: str = Field(default="", description="负责该 entry 的 crew；留空时仅在 topic 可唯一映射时自动推断。")
     priority: RegistryEntryPriority = Field(default="medium", description="entry 优先级。")
     title: str = Field(..., description="entry 标题。")
     description: str = Field(default="", description="对该条目期望输出的指引。")
     content_type: str = Field(default="single", description="内容形态；允许值仅有 single / table。")
     content: str | list[dict[str, str]] = Field(default="", description="single 为字符串，table 为行字典列表。")
-    columns: list[str] = Field(default_factory=list, description="table 类型的列头定义。")
+    columns: list[str] | None = Field(
+        default=None,
+        description="table 类型的列头定义；single 类型无需填写，留空或传 null 均可。",
+    )
     unit: str = Field(default="", description="single 类型可选单位。")
     period: str = Field(default="", description="single 类型可选期间。")
     source: str = Field(default="", description="来源引用。")
@@ -173,14 +185,23 @@ class UpdateEntryInput(BaseModel):
 
     entry_id: str = Field(..., description="要更新的 entry_id。")
     entry_type: str | None = Field(default=None, description="可选；如需修正 entry 类型时填写，仅允许 fact / data / judgment。")
-    topic: str = Field(default="", description="可选；如需修正主题时填写。")
+    topic: str = Field(
+        default="",
+        description=(
+            "可选；如需修正主题时填写。"
+            " 必须填写规范英文 token，允许值："
+            " history / industry / business / peer_info / financial / operating_metrics / risk"
+            " / peers / intrinsic_value / valuation / investment_thesis。"
+            " 禁止填写中文包名或缩写。"
+        ),
+    )
     owner_crew: str = Field(default="", description="可选；如需修正责任 crew 时填写。")
     priority: RegistryEntryPriority | None = Field(default=None, description="可选；更新优先级。")
     title: str = Field(default="", description="可选；如需修正标题时填写。")
     description: str = Field(default="", description="可选；如需修正说明时填写。")
     content_type: str | None = Field(default=None, description="可选；如需切换 single/table 时填写，仅允许 single / table。")
     content: str | list[dict[str, str]] | None = Field(default=None, description="可选；更新正文或表格内容。")
-    columns: list[str] | None = Field(default=None, description="可选；更新 table 列头。")
+    columns: list[str] | None = Field(default=None, description="可选；更新 table 列头；single 类型传 null 或留空均可。")
     unit: str = Field(default="", description="可选；更新 single 类型单位。")
     period: str = Field(default="", description="可选；更新 single 类型期间。")
     source: str = Field(default="", description="可选；更新来源。")
@@ -741,7 +762,7 @@ class AddEntryTool(_RegistryToolBase):
         description: str = "",
         content_type: str = "single",
         content: str | list[dict[str, str]] = "",
-        columns: list[str] | None = None,
+        columns: list[str] | None = None,  # None 与 [] 等价，single 类型不需要列头
         unit: str = "",
         period: str = "",
         source: str = "",
@@ -766,6 +787,8 @@ class AddEntryTool(_RegistryToolBase):
             owner_crew=owner_crew,
             topic=topic,
         )
+        # columns=None 与 columns=[] 语义相同：single 类型不需要列头，直接归一化为空列表。
+        normalized_columns: list[str] = columns if isinstance(columns, list) else []
         entry = RegistryEntry(
             entry_id=entry_id,
             entry_type=normalized_entry_type or "judgment",
@@ -776,7 +799,7 @@ class AddEntryTool(_RegistryToolBase):
             description=description,
             content_type=normalized_content_type or "single",
             content=content,
-            columns=columns or [],
+            columns=normalized_columns,
             unit=unit,
             period=period,
             source=source,
